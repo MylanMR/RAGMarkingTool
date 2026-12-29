@@ -27,7 +27,7 @@ In spring 2026, a model-assisted intelligence report misidentified a vessel's ca
 | 10 | Claim/citation enforcement, marking roll-up, release gate, marked export, hash-chained governance log | Built |
 | 11a | Active Directory sign-in (Kerberos via SPNEGO, optional LDAP group mapping) | Built; tested against a live MIT KDC |
 | 11b | OIDC and SAML sign-in | Interface and config schema only, **not functional** |
-| 12 | Windows and Linux offline installers | Database steps replayed live on Postgres 16 (found and fixed a role-creation bug); full scripts **not yet run on a target host** |
+| 12 | Windows and Linux offline installers | Database steps replayed live on Postgres 16 (found and fixed a role-creation bug); Windows script run end to end on a Windows 11 Arm64 VM; **x64, Windows Server, and Linux hosts not yet tested** |
 
 Test suite: 201 tests, all passing on 4 Oct 2026.
 
@@ -290,7 +290,7 @@ These need resolution or an explicit risk decision before an ATO.
 2. **Marking roll-up is conservative and simplified.** Mixed REL TO and unmarked classified portions roll up to NOFORN. Declassification instructions are not computed; exports say to verify against sources.
 3. **Model ceilings check classification level only.** Dissemination controls are not evaluated per model. A NOFORN chunk can reach any model whose ceiling covers its level, so foreign-hosted or foreign-operated endpoints must not be approved.
 4. **Citation checks are structural.** The tool verifies a claim cites a real, authorized source; it does not verify the source supports the claim. That stays a reviewer responsibility, which is why dispositions exist.
-5. **Installers are untested on target hosts.** The PowerShell installer has not been executed (no Windows host was available during build). The Linux scripts pass `bash -n` but have not run end to end. Plan a test install on Server 2019, Windows 11, and RHEL 8/9 before fielding.
+5. **Installers need a pass on target hosts.** The Windows installer ran end to end on 29 Dec 2026 in a Windows 11 Pro Arm64 VM, which runs the x64 binaries under emulation. Network binding with TLS and the firewall rule were not tested. The Linux scripts pass `bash -n` but have not run end to end. Plan a test install on Server 2019, Windows 11, and RHEL 8/9 before fielding.
 6. **AD tested against MIT Kerberos and a mock LDAP server.** Still needs a pass against a real Windows domain controller: SSPI on Windows Server, `DOMAIN\user` principals, real `memberOf` and nested-group results, and LDAPS with a DoD-issued DC certificate.
 7. **OIDC and SAML** are not functional.
 8. **No FIPS-mode validation.** PBKDF2 and SHA-256 are approved algorithms, but the Python and OpenSSL builds bundled by the installers are not FIPS 140-validated modules. Sites requiring validated crypto need a validated OpenSSL and a FIPS-enabled OS.

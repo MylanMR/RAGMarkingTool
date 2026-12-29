@@ -7,7 +7,8 @@
 .NOTES
   pgvector has no official Windows binaries. Build it once with the Visual
   Studio Build Tools (see README "Building pgvector for Windows") and pass the
-  folder holding vector.dll, vector.control and the vector--*.sql files.
+  pgvector source folder: vector.dll and vector.control are at its top level,
+  and the vector--*.sql files are in its sql folder.
 #>
 param(
   [Parameter(Mandatory = $true)][string]$PgvectorBuildDir,
@@ -19,7 +20,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-$OutDir = Resolve-Path $OutDir
+$OutDir = (Resolve-Path $OutDir).ProviderPath.TrimEnd('\')
 
 function Get-File($url, $dest) {
   Write-Host "Downloading $url"
@@ -49,12 +50,18 @@ Copy-Item -Recurse -Force "$repo\installer\common" "$OutDir\common"
 Copy-Item -Force "$PSScriptRoot\install.ps1", "$PSScriptRoot\uninstall.ps1" $OutDir
 New-Item -ItemType Directory -Force "$OutDir\pgvector" | Out-Null
 Copy-Item -Force "$PgvectorBuildDir\vector.dll", "$PgvectorBuildDir\vector.control" "$OutDir\pgvector"
-Copy-Item -Force "$PgvectorBuildDir\vector--*.sql" "$OutDir\pgvector"
+# A wildcard copy that matches nothing is not an error, so check for the files.
+$vectorSql = @(Get-ChildItem -File "$PgvectorBuildDir\sql\vector--*.sql")
+$vectorVersion = [regex]::Match((Get-Content -Raw "$PgvectorBuildDir\vector.control"), "default_version\s*=\s*'([^']+)'").Groups[1].Value
+if (-not $vectorVersion -or $vectorSql.Name -notcontains "vector--$vectorVersion.sql") {
+  throw "vector--$vectorVersion.sql not found in $PgvectorBuildDir\sql. Build pgvector with nmake first."
+}
+$vectorSql | Copy-Item -Force -Destination "$OutDir\pgvector"
 Get-ChildItem -Recurse "$OutDir\app" -Include "__pycache__" | Remove-Item -Recurse -Force
 
 # Integrity manifest checked by install.ps1 before anything is extracted.
 $lines = Get-ChildItem -Recurse -File $OutDir | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
-  $rel = $_.FullName.Substring($OutDir.Path.Length + 1)
+  $rel = $_.FullName.Substring($OutDir.Length + 1)
   "{0}  {1}" -f (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower(), $rel
 }
 $lines | Set-Content -Encoding ASCII "$OutDir\SHA256SUMS.txt"

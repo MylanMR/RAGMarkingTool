@@ -54,11 +54,20 @@ foreach ($line in Get-Content "$bundle\SHA256SUMS.txt") {
 function New-Secret { $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b) -replace '[+/=]', 'x' }
 function Lock-Path($path, [string[]]$grants) {
   & icacls $path /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-  foreach ($g in $grants) { & icacls $path /grant:r $g | Out-Null }
+  if ($LASTEXITCODE -ne 0) { throw "could not restrict permissions on $path" }
+  foreach ($g in $grants) {
+    & icacls $path /grant:r $g | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "could not grant $g on $path" }
+  }
 }
 
 # --- files -----------------------------------------------------------------
 New-Item -ItemType Directory -Force $InstallDir, "$InstallDir\app", "$DataDir\pgdata", "$DataDir\logs", "$DataDir\secrets" | Out-Null
+# ProgramData lets every local user read and create files. Remove that before any
+# secret or database file is written. initdb gives up its administrator rights, so
+# the installing user needs a direct grant until it finishes.
+$installerSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+Lock-Path $DataDir @("*${installerSid}:(OI)(CI)F")
 Expand-Archive -Force "$bundle\python-embed.zip" "$InstallDir\python"
 Expand-Archive -Force "$bundle\postgresql.zip" "$InstallDir"   # creates $InstallDir\pgsql
 Copy-Item -Recurse -Force "$bundle\pylib" "$InstallDir\pylib"
@@ -80,7 +89,13 @@ $appPw = New-Secret
 $pwFile = "$DataDir\secrets\initdb.tmp"
 Set-Content -NoNewline -Encoding ASCII $pwFile $superPw
 & "$pgBin\initdb.exe" -D "$DataDir\pgdata" -U postgres --pwfile=$pwFile -A scram-sha-256 -E UTF8 --locale=C
+$initdbExit = $LASTEXITCODE
 Remove-Item -Force $pwFile
+if ($installerSid -ne "S-1-5-18") {
+  & icacls $DataDir /remove:g "*$installerSid" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "could not remove the installer's temporary access to $DataDir" }
+}
+if ($initdbExit -ne 0) { throw "initdb failed" }
 Add-Content "$DataDir\pgdata\postgresql.conf" "`nlisten_addresses = '127.0.0.1'`nport = $PgPort`npassword_encryption = 'scram-sha-256'`nlog_connections = on`nlog_disconnections = on`n"
 Set-Content -Encoding ASCII "$DataDir\pgdata\pg_hba.conf" "host all all 127.0.0.1/32 scram-sha-256`n"
 & "$pgBin\pg_ctl.exe" register -N "RagMT-Postgres" -D "$DataDir\pgdata" -S auto
@@ -130,7 +145,6 @@ if ($AdRealm) {
   $envs["RAGMT_AD_LDAP_URL"] = $AdLdapUrl; $envs["RAGMT_AD_LDAP_BASE_DN"] = $AdBaseDn
   if ($AdGroupMapFile) {
     Copy-Item -Force $AdGroupMapFile "$DataDir\ad-group-map.json"
-    & icacls "$DataDir\ad-group-map.json" /inheritance:r /grant:r "*S-1-5-32-544:F" "NT SERVICE\RagMT:R" | Out-Null
     $envs["RAGMT_AD_GROUP_MAP"] = "file:$DataDir\ad-group-map.json"
   }
 }
@@ -148,14 +162,27 @@ $envXml = ($envs.GetEnumerator() | ForEach-Object { '  <env name="{0}" value="{1
   <onfailure action="restart" delay="10 sec"/>
   <logpath>$DataDir\logs</logpath>
   <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>20</keepFiles></log>
-  <serviceaccount><username>NT SERVICE\RagMT</username></serviceaccount>
 $envXml
 </service>
 "@ | Set-Content -Encoding UTF8 "$InstallDir\RagMT-Service.xml"
 & "$InstallDir\RagMT-Service.exe" install
+if ($LASTEXITCODE -ne 0) { throw "service registration failed" }
+# WinSW registers the service as LocalSystem. Move it to its virtual account before
+# the first start, and remove it if that fails so it can never run as LocalSystem.
+& sc.exe config "RagMT" obj= "NT SERVICE\RagMT" | Out-Null
+$account = (Get-CimInstance Win32_Service -Filter "Name='RagMT'").StartName
+if ($account -ne "NT SERVICE\RagMT") {
+  & "$InstallDir\RagMT-Service.exe" uninstall
+  throw "RagMT service account is '$account', expected NT SERVICE\RagMT"
+}
 # The service XML holds the app database password: admins and the service only.
 & icacls "$InstallDir\RagMT-Service.xml" /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" "NT SERVICE\RagMT:R" | Out-Null
 & icacls "$DataDir\logs" /grant "NT SERVICE\RagMT:(OI)(CI)M" | Out-Null
+# The service account exists only after the service is registered.
+if ($AdRealm -and $AdGroupMapFile) {
+  & icacls "$DataDir\ad-group-map.json" /inheritance:r /grant:r "*S-1-5-32-544:F" "NT SERVICE\RagMT:R" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "could not set permissions on ad-group-map.json" }
+}
 if ($TlsKeyPem) { & icacls $TlsKeyPem /inheritance:r /grant:r "*S-1-5-32-544:F" "NT SERVICE\RagMT:R" | Out-Null }
 if ($Bind -ne "127.0.0.1") {
   New-NetFirewallRule -DisplayName "RAG Marking Tool (TCP $Port)" -Direction Inbound -Protocol TCP -LocalPort $Port -Action Allow | Out-Null

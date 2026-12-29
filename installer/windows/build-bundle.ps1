@@ -12,9 +12,9 @@
 param(
   [Parameter(Mandatory = $true)][string]$PgvectorBuildDir,
   [string]$OutDir = ".\ragmt-bundle-windows",
-  [string]$PythonVersion = "3.12.7",
-  [string]$PostgresZipUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.4-1-windows-x64-binaries.zip",
-  [string]$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW-x64.exe"
+  [string]$PythonVersion = "3.12.10",
+  [string]$PostgresZipUrl = "https://get.enterprisedb.com/postgresql/postgresql-16.16-2-windows-x64-binaries.zip",
+  [string]$WinSWUrl = "https://github.com/winsw/winsw/releases/download/v2.15.0/WinSW-x64.exe"
 )
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")

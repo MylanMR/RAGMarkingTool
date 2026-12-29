@@ -8,5 +8,7 @@ const routes = ['/auth', '/users', '/policy', '/models', '/products', '/governan
 
 export default defineConfig({
   plugins: [react()],
+  // Oldest supported browsers. Pinned so a Vite upgrade can't raise the minimum unnoticed.
+  build: { target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
   server: { port: 5173, proxy: Object.fromEntries(routes.map((r) => [r, api])) },
 });

@@ -24,7 +24,7 @@ _dev = config.dev_mode()
 
 app = FastAPI(
     title="Classification-Aware RAG Marking Tool",
-    version="0.2.0",
+    version="0.2.1",
     description=(
         "Classification-aware retrieval with mandatory markings, claim-level citation "
         "enforcement, AI-assistance disclosure, and an AO-configurable release gate. "

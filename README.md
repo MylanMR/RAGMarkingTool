@@ -29,12 +29,12 @@ In spring 2026, a model-assisted intelligence report misidentified a vessel's ca
 | 11b | OIDC and SAML sign-in | Interface and config schema only, **not functional** |
 | 12 | Windows and Linux offline installers | Database steps replayed live on Postgres 16 (found and fixed a role-creation bug); full scripts **not yet run on a target host** |
 
-Test suite: 201 tests, all passing on 4 Oct 2026.
+Test suite: 201 tests, all passing on 28 Dec 2026 in a Linux arm64 container with Python 3.12.16.
 
 | Suite | Tests | Runs against |
 |---|---|---|
 | v0.1 and v0.2 core | 178 | sqlite (always runs) |
-| `test_postgres_live.py` | 6 | PostgreSQL 16.x + pgvector, connected as the least-privilege `ragmt_app` role, after the installer's exact database steps |
+| `test_postgres_live.py` | 6 | PostgreSQL 16.16 + pgvector 0.8.7, connected as the least-privilege `ragmt_app` role, after the installer's exact database steps |
 | `test_ad_kerberos.py` | 17 | A live MIT Kerberos KDC (real tickets, SPNEGO, mutual auth); LDAP through an ldap3 mock |
 
 The live suites skip unless configured (see [Development](#development)). The Postgres suite confirmed: marking filters run inside the pgvector similarity query; the full draft-to-release workflow works; the service role is denied `UPDATE`, `DELETE`, `DROP TRIGGER`, and `CREATE TABLE`; the append-only trigger stops even the schema owner; the separation-of-duties `CHECK` constraint fires; and 6 concurrent writers produce an intact hash chain. Removing the advisory lock makes that last test fail (chain forks), so the test is known to detect the problem.
@@ -115,7 +115,7 @@ PostgreSQL doesn't encrypt its data files on its own. Install on a volume protec
 | Windows 11 | Same installer |
 | Linux x86_64, glibc 2.28+ | RHEL/Rocky/Alma 8 and 9, Ubuntu 20.04+; systemd required |
 
-Runtime: Python 3.12 (embedded on Windows, python-build-standalone on Linux), PostgreSQL 16, pgvector 0.7. Linux containers aren't used because Windows Server 2019 can't run them natively.
+Runtime: Python 3.12 (embedded on Windows, python-build-standalone on Linux), PostgreSQL 16, pgvector 0.8. Linux containers aren't used because Windows Server 2019 can't run them natively.
 
 ## Installation
 
@@ -126,12 +126,12 @@ Both installers work offline. You stage a bundle on a connected build host, move
 1. **Build pgvector once** (it has no official Windows binaries). On the build host, install Visual Studio Build Tools with the C++ workload, open "x64 Native Tools Command Prompt", then:
    ```
    set "PGROOT=C:\path\to\extracted\pgsql"
-   git clone --branch v0.7.4 https://github.com/pgvector/pgvector.git
+   git clone --branch v0.8.7 https://github.com/pgvector/pgvector.git
    cd pgvector
    nmake /F Makefile.win
    ```
    Keep the folder with `vector.dll`, `vector.control`, and `vector--*.sql`.
-2. **Stage the bundle** (needs Python 3.12, Node 18+, internet):
+2. **Stage the bundle** (needs Python 3.12, Node 22.12+, internet):
    ```powershell
    .\installer\windows\build-bundle.ps1 -PgvectorBuildDir C:\build\pgvector
    ```
@@ -148,7 +148,7 @@ Both installers work offline. You stage a bundle on a connected build host, move
 
 ### Linux
 
-1. **Stage** on a connected host of the same distro family (needs gcc, make, openssl-devel or libssl-dev, readline and zlib headers, Node 18+):
+1. **Stage** on a connected host of the same distro family (needs gcc, make, openssl-devel or libssl-dev, readline and zlib headers, Node 22.12+):
    ```bash
    ./installer/linux/build-bundle.sh ./ragmt-bundle-linux
    ```
@@ -294,7 +294,8 @@ These need resolution or an explicit risk decision before an ATO.
 6. **AD tested against MIT Kerberos and a mock LDAP server.** Still needs a pass against a real Windows domain controller: SSPI on Windows Server, `DOMAIN\user` principals, real `memberOf` and nested-group results, and LDAPS with a DoD-issued DC certificate.
 7. **OIDC and SAML** are not functional.
 8. **No FIPS-mode validation.** PBKDF2 and SHA-256 are approved algorithms, but the Python and OpenSSL builds bundled by the installers are not FIPS 140-validated modules. Sites requiring validated crypto need a validated OpenSSL and a FIPS-enabled OS.
-9. **Session tokens live in browser memory.** Refreshing the page signs the user out by design. A strict CSP limits script injection, but a full XSS review is still required.
+9. **The Windows bundle uses Python 3.12.10.** python.org has no embeddable Windows build for later 3.12 releases, so the Windows runtime misses the security fixes in 3.12.11 and up. The Linux bundle uses 3.12.16.
+10. **Session tokens live in browser memory.** Refreshing the page signs the user out by design. A strict CSP limits script injection, but a full XSS review is still required.
 
 ## Layout
 

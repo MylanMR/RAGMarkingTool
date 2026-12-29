@@ -1,15 +1,15 @@
-fastapi>=0.110
-uvicorn[standard]>=0.29
-sqlalchemy>=2.0
-pydantic>=2.6
-psycopg2-binary>=2.9
-httpx>=0.27
+fastapi==0.170.1
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
+pydantic==2.14.4
+psycopg2-binary==2.9.13
+httpx==0.29.0
 # Active Directory sign-in: Kerberos via SPNEGO (SSPI on Windows, GSSAPI on
 # Linux) and LDAP group lookup
-pyspnego>=0.11
-pyspnego[kerberos]>=0.11; sys_platform != "win32"
-ldap3>=2.9
+pyspnego==0.13.0
+pyspnego[kerberos]==0.13.0; sys_platform != "win32"
+ldap3==2.9.1
 # Optional: AWS Bedrock adapter (SigV4 signing)
-botocore>=1.34
+botocore==1.45.9
 # Test only
-pytest>=8.0
+pytest==9.2.0

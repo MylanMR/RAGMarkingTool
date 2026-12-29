@@ -5,9 +5,9 @@
 # relocatable prefix so the target needs no package repositories.
 set -euo pipefail
 OUT="${1:-./ragmt-bundle-linux}"
-PY_STANDALONE_URL="${PY_STANDALONE_URL:-https://github.com/indygreg/python-build-standalone/releases/download/20241016/cpython-3.12.7+20241016-x86_64-unknown-linux-gnu-install_only.tar.gz}"
-PG_VERSION="${PG_VERSION:-16.4}"
-PGVECTOR_VERSION="${PGVECTOR_VERSION:-0.7.4}"
+PY_STANDALONE_URL="${PY_STANDALONE_URL:-https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz}"
+PG_VERSION="${PG_VERSION:-16.16}"
+PGVECTOR_VERSION="${PGVECTOR_VERSION:-0.8.7}"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -33,7 +33,7 @@ grep -v -E '^pyspnego\[kerberos\]' "$REPO/requirements.txt" > "$WORK/req.txt"
 # gssapi and krb5 ship no manylinux wheels: compile against the build host's
 # MIT Kerberos headers (krb5-devel / libkrb5-dev). Targets need libkrb5 and
 # libgssapi_krb5 at runtime (present on RHEL and Ubuntu by default).
-"$WORK/py/python/bin/python3" -m pip install --target "$OUT/pylib" --no-deps gssapi krb5
+"$WORK/py/python/bin/python3" -m pip install --target "$OUT/pylib" --no-deps gssapi==1.12.0 krb5==0.10.0
 rm -rf "$OUT"/pylib/pytest* "$OUT"/pylib/_pytest
 
 ( cd "$REPO/frontend" && npm ci && npm run build )
